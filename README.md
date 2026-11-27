@@ -1,0 +1,164 @@
+# Local requirements review pilot
+
+A single-user, local web application for reviewing identified requirements
+against supplied guidelines using a self-hosted Ollama model. It generates
+human-reviewable Markdown and structured JSON. No third-party Python packages
+are required.
+
+## Run
+
+Requires Python 3.9 or later and access to an Ollama server:
+
+```sh
+python3 app.py
+```
+
+Open [http://127.0.0.1:8765/](http://127.0.0.1:8765/) on the same machine.
+Stop the server with Ctrl+C. The app binds to loopback only. Review inputs and
+reports are not saved automatically; however, files explicitly added to a
+project knowledge base are stored in `data/knowledge.sqlite3` on this machine.
+Download the Markdown and JSON before closing or refreshing the page; changes
+to finding dispositions are included in both downloads. Load a previously
+downloaded JSON file to resume reviewing and update dispositions.
+
+The default endpoint targets Ollama on the same machine; enter your Ollama
+server's private address in the form if it runs elsewhere. The model is also
+prefilled and can be changed. Confirm independently that the selected model runs locally and
+that the Ollama server does not forward requests to a cloud provider.
+The app rejects Ollama responses that report a remote model, but cannot prove
+the server's network behavior. It sends full selected guideline and supporting
+file text plus requirement batches to Ollama over HTTP. Restrict network access,
+use a trusted network, remove secrets, and follow your data-handling policy.
+The local address check and proxy/redirect restrictions are safeguards, not
+authentication, encryption, or proof of local inference.
+
+Use **Check Ollama connection** to check the entered server and model without
+uploading files or running inference. A successful check confirms the server
+responded and did not report the model as remote; it does not prove that the
+model can generate responses or that the server keeps data local. Editing the
+server URL or model clears the check result. A review performs its own check.
+After updating the pilot, stop its existing server with Ctrl+C, start
+`python3 app.py` again, and refresh the page. The Python server does not
+automatically reload backend changes.
+
+## First camera sample run
+
+1. Select `camera-web/docs/camera-web-design.md` as requirements and
+   `camera-web/docs/requirements-review-guidelines.md` as guidelines.
+2. Select `FR-A01` and `FR-A02` in the detected requirements list for a
+   small trial. By default all detected rows are selected; use **Clear all**
+   to choose a subset. The application extracts requirement rows from
+   Markdown tables with an ID in the first column:
+   `FR-`, `REQ-`, `SR-`, `NFR-`, or `AC-` followed by an identifier.
+   Input files must be UTF-8. Missing or duplicate IDs are reported.
+3. Optionally select up to five small, relevant source or specification
+   files. Use distinct filenames. Do **not** select `camera-web-review.md`:
+   use it separately as a comparison after the run.
+4. Optionally add supporting text files to a named local project, then select
+   the versions to search. Do not include the reference review.
+5. Confirm local execution, run the review, inspect every finding and citation,
+   set dispositions, and download both outputs.
+
+Each selected row gets a separate model judgment for singularity, clarity,
+verifiability, and consistency. A criterion can be assessed from the wording
+even when another criterion needs more evidence. `Unknown` identifies
+insufficient evidence for that particular criterion; all judgments need
+human verification. This is a fixed pilot subset, not the complete guideline.
+
+The app processes one row per model call and sends the full guideline text,
+selected evidence, the document introduction and relevant section (up to 5,000
+UTF-8 bytes; otherwise only its heading), and matching knowledge excerpts in
+each call. Other rows in the section are context, not review targets.
+Invalid model output is retried up to twice;
+the review fails explicitly if it still cannot be validated. Requirements
+and guidelines are limited to 120,000 characters each;
+evidence files to 30,000 each. These are input limits, not guarantees that
+the content fits the model's configured context. Prompts are additionally
+limited to 45,000 UTF-8 bytes per batch. Ollama may truncate long prompts;
+use short, relevant guideline/evidence excerpts and review small
+batches until context handling has been evaluated for your server. Files
+larger than the limits are rejected, not deliberately truncated by the app.
+
+## Local knowledge base
+
+Enter a project name, choose up to 20 UTF-8 text files and click **Add files**.
+The files are stored locally as immutable text snapshots identified by a
+SHA-256 hash; adding changed content under the same name creates another
+version. **Load project** lists its saved versions. Select only the versions
+that should be searched for this review; none are selected automatically.
+Files are limited to 250,000 characters each. Select at most 20 versions per
+review. Each request is also limited to 1.5 MB total; add larger sets in
+separate batches.
+
+For each requirement the pilot ranks 15-line blocks by shared words and sends
+up to four matching blocks to Ollama. The report lists the selected snapshot
+hashes and the line ranges retrieved for each requirement. This simple lexical
+search can miss synonyms, dependencies, and relevant evidence; no match is
+not proof that evidence does not exist. Source citations are validated against
+lines actually supplied, not whether they support the claim. Manually supplied
+supporting files are still sent in full.
+
+Knowledge snapshots persist until you remove the database file (which removes
+**all** projects and versions); there is not yet a per-version delete UI,
+encryption, access control, or automated secret detection. Protect the local
+machine and its backups, and do not add confidential files without the
+necessary authorization. Do not include credentials or the reference review.
+
+## Troubleshooting Ollama timeouts
+
+The app first checks `/api/version` with a five-second timeout, then checks the
+model with `/api/show` (30 seconds). Each `/api/chat` batch has a 600-second
+socket timeout. The error identifies which request timed out; a chat timeout
+does not necessarily mean the server is unreachable.
+
+On the machine running this pilot, test the configured address directly:
+
+```sh
+curl --noproxy '*' --connect-timeout 5 --max-time 10 http://127.0.0.1:11434/api/version
+```
+
+Replace the loopback IP with the server's private IP if Ollama runs on another
+machine. If that times out,
+on the Windows Ollama machine:
+
+1. Check that the machine is awake, connected to the expected network, and
+   still has that address (`ipconfig` in PowerShell).
+2. Check the service locally:
+   `curl.exe --max-time 10 http://127.0.0.1:11434/api/version`.
+   If it fails, check whether Ollama is running and consult its server logs.
+3. If the local check succeeds but the Mac check fails, check Ollama's listen
+   address (`netstat -ano | findstr :11434`), firewall rules, and network
+   isolation. Ollama must listen on an interface reachable by the Mac; change
+   its `OLLAMA_HOST` configuration and restart it if needed. Restrict any
+   firewall access to trusted clients; the HTTP API is not authenticated or
+   encrypted by this app.
+
+If `/api/version` works but `/api/chat` times out, check Ollama logs, available
+memory and model activity on the Windows machine, and try a smaller review
+selection. Don't assume increasing the timeout will resolve an unreachable
+server.
+
+## Output and limitations
+
+- Findings have provisional severity, confidence, recommendation, citations,
+  and human-selected disposition. Citation source names and line ranges are
+  checked, **not** whether a citation actually supports the finding.
+- The report identifies the input text by SHA-256, model, date and selected
+  IDs. It is not proof of an approved baseline, deployed behavior, model
+  reproducibility, or standard compliance.
+- No complete set-level or cross-batch analysis, design review, acceptance gate,
+  automatic fix, approved requirement change, automatic repository indexing, or
+  test execution is performed. Unnumbered requirements are not automatically
+  inventoried. A `Pass` is model judgment, not approval.
+- Failure in any batch fails the run; no partial report is presented as
+  complete. The model may miss issues, cite irrelevant lines, or ignore
+  instructions embedded in untrusted content imperfectly. The app has no
+  filesystem or command-execution tools available to the model.
+- Findings and dispositions are kept only in the open browser page until
+  exported. Review JSON can be reloaded, but separate reviews cannot be merged.
+
+Run automated tests with:
+
+```sh
+python3 -m unittest discover -s tests -v
+```

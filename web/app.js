@@ -1,0 +1,277 @@
+"use strict";
+
+const $ = (id) => document.getElementById(id);
+let report = null;
+let token = "";
+let connectionCheckGeneration = 0;
+let requirementGeneration = 0;
+let knowledgeGeneration = 0;
+let loadedProject = "";
+
+async function responseJson(response) {
+  const contentType = response.headers.get("content-type") || "";
+  if (!contentType.toLowerCase().includes("application/json")) {
+    if (response.status === 404) {
+      throw new Error("The pilot server does not recognize this endpoint (HTTP 404). Restart the pilot server and refresh the page.");
+    }
+    throw new Error(`Pilot server returned a non-JSON response (HTTP ${response.status}). Check the server and refresh the page.`);
+  }
+  try {
+    return await response.json();
+  } catch (error) {
+    if (!(error instanceof SyntaxError)) throw error;
+    throw new Error(`Pilot server returned invalid JSON (HTTP ${response.status}). Check the server logs.`);
+  }
+}
+
+async function ensureSession() {
+  if (token) return;
+  const session = await fetch("/api/session");
+  const data = await responseJson(session);
+  if (!session.ok) throw new Error(data.error || `Could not establish a local session (HTTP ${session.status}).`);
+  token = data.token;
+}
+
+async function post(path, body) {
+  await ensureSession();
+  const response = await fetch(path, {
+    method: "POST",
+    headers: {"Content-Type": "application/json", "X-Review-Token": token},
+    body: JSON.stringify(body)
+  });
+  const data = await responseJson(response);
+  if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+  return data;
+}
+
+async function documentData(file) {
+  if (!file) throw new Error("Choose both requirements and guidelines files.");
+  return {name: file.name, text: await file.text()};
+}
+
+function download(name, text, type) {
+  const url = URL.createObjectURL(new Blob([text], {type}));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = name;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+function showResults() {
+  $("results").hidden = false;
+  $("summary").textContent = `${report.scope.length} of ${report.total_identified} identified rows reviewed; ${report.findings.length} findings.`;
+  $("coverage").replaceChildren();
+  for (const item of report.coverage) {
+    const p = document.createElement("p");
+    p.textContent = `${item.requirement_id} / ${item.criterion || "Overall (legacy)"}: ${item.result} — ${item.reason}`;
+    $("coverage").append(p);
+  }
+  $("retrieval").replaceChildren();
+  if (!report.project) {
+    $("retrieval").textContent = "No project knowledge was selected.";
+  } else {
+    for (const batch of report.retrieval) {
+      const p = document.createElement("p");
+      const refs = batch.excerpts.map((e) => `${e.source}:${e.line_start}-${e.line_end}`).join("; ");
+      p.textContent = `${batch.requirement_ids.join(", ")}: ${refs || "No matching excerpts found."}`;
+      $("retrieval").append(p);
+    }
+  }
+  $("findings").replaceChildren();
+  if (!report.findings.length) $("findings").textContent = "No findings generated; this does not establish that no issues exist.";
+  for (const finding of report.findings) {
+    const card = document.createElement("article");
+    const title = document.createElement("h4");
+    title.textContent = `${finding.id} — ${finding.requirement_id} (${finding.severity}, ${finding.confidence} confidence)`;
+    card.append(title);
+    for (const [label, value] of [
+      ["Criterion", finding.criterion], ["Issue", finding.issue],
+      ["Consequence", finding.consequence], ["Recommendation", finding.recommendation],
+      ["Evidence", finding.evidence.map((e) => `${e.source}:${e.line_start}-${e.line_end}`).join("; ")]
+    ]) {
+      const p = document.createElement("p");
+      const strong = document.createElement("strong");
+      strong.textContent = `${label}: `;
+      p.append(strong, document.createTextNode(value));
+      card.append(p);
+    }
+    const label = document.createElement("label");
+    label.textContent = "Disposition ";
+    const select = document.createElement("select");
+    for (const status of ["open", "accepted", "resolved", "rejected", "deferred"]) {
+      const option = document.createElement("option");
+      option.value = status;
+      option.textContent = status;
+      option.selected = finding.status === status;
+      select.append(option);
+    }
+    select.addEventListener("change", () => { finding.status = select.value; });
+    label.append(select);
+    card.append(label);
+    $("findings").append(card);
+  }
+}
+
+function updateRequirementCount() {
+  const all = $("requirement-list").querySelectorAll('input[type="checkbox"]');
+  const selected = $("requirement-list").querySelectorAll('input:checked');
+  $("requirement-count").textContent = `${selected.length} of ${all.length} requirements selected.`;
+}
+
+$("requirements").addEventListener("change", async () => {
+  const generation = ++requirementGeneration;
+  $("requirement-selector").hidden = true;
+  $("requirement-list").replaceChildren();
+  $("requirement-message").textContent = "Detecting requirements...";
+  try {
+    const data = await post("/api/requirements", await documentData($("requirements").files[0]));
+    if (generation !== requirementGeneration) return;
+    for (const item of data.requirements) {
+      const label = document.createElement("label");
+      const input = document.createElement("input");
+      input.type = "checkbox";
+      input.value = item.id;
+      input.checked = true;
+      input.addEventListener("change", updateRequirementCount);
+      label.append(input, document.createTextNode(` ${item.id} (line ${item.line}): ${item.text}`));
+      $("requirement-list").append(label);
+    }
+    updateRequirementCount();
+    $("requirement-selector").hidden = false;
+    $("requirement-message").textContent = "Check the detected scope before reviewing.";
+  } catch (error) {
+    if (generation === requirementGeneration) $("requirement-message").textContent = `Detection failed: ${error.message}`;
+  }
+});
+
+for (const [button, checked] of [["select-all", true], ["clear-all", false]]) {
+  $(button).addEventListener("click", () => {
+    $("requirement-list").querySelectorAll('input[type="checkbox"]').forEach((input) => { input.checked = checked; });
+    updateRequirementCount();
+  });
+}
+
+function showKnowledge(project, documents) {
+  loadedProject = project;
+  $("knowledge-list").replaceChildren();
+  for (const doc of documents) {
+    const label = document.createElement("label");
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    input.value = doc.id;
+    label.append(input, document.createTextNode(` ${doc.name} — ${doc.sha256.slice(0, 12)} (${doc.created_at} UTC)`));
+    $("knowledge-list").append(label);
+  }
+  $("knowledge-message").textContent = `${documents.length} saved versions. Select up to 20 to search; review which versions you select.`;
+}
+
+$("project").addEventListener("input", () => {
+  knowledgeGeneration++;
+  loadedProject = "";
+  $("knowledge-list").replaceChildren();
+  $("knowledge-message").textContent = "";
+});
+
+async function updateKnowledge(add) {
+  const generation = ++knowledgeGeneration;
+  const project = $("project").value.trim();
+  $("knowledge-message").textContent = add ? "Saving local files..." : "Loading project...";
+  try {
+    const payload = {project};
+    if (add) payload.documents = await Promise.all(Array.from($("knowledge-files").files, documentData));
+    const data = await post(add ? "/api/knowledge/add" : "/api/knowledge/list", payload);
+    if (generation === knowledgeGeneration) showKnowledge(project, data.documents);
+  } catch (error) {
+    if (generation === knowledgeGeneration) $("knowledge-message").textContent = `Knowledge operation failed: ${error.message}`;
+  }
+}
+$("load-knowledge").addEventListener("click", () => updateKnowledge(false));
+$("add-knowledge").addEventListener("click", () => updateKnowledge(true));
+
+for (const id of ["url", "model"]) {
+  $(id).addEventListener("input", () => {
+    connectionCheckGeneration++;
+    $("connection-message").textContent = "";
+  });
+}
+
+$("check-ollama").addEventListener("click", async () => {
+  const generation = ++connectionCheckGeneration;
+  $("check-ollama").disabled = true;
+  $("connection-message").textContent = "Checking Ollama and model availability...";
+  try {
+    const result = await post("/api/check-ollama", {
+      ollama_url: $("url").value.trim(),
+      model: $("model").value.trim()
+    });
+    if (generation === connectionCheckGeneration) {
+      $("connection-message").textContent = `Connected to Ollama ${result.version}; model ${result.model} is available and not reported as remote. This does not verify inference or prove the server keeps data local.`;
+    }
+  } catch (error) {
+    if (generation === connectionCheckGeneration) {
+      $("connection-message").textContent = `Connection check failed: ${error.message}`;
+    }
+  } finally {
+    $("check-ollama").disabled = false;
+  }
+});
+
+$("review-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  $("submit").disabled = true;
+  $("message").textContent = "Review running. Each batch can take several minutes; keep this page open.";
+  try {
+    const ids = Array.from($("requirement-list").querySelectorAll('input:checked'), (input) => input.value);
+    if (!ids.length) throw new Error("Select at least one detected requirement.");
+    const payload = {
+      ollama_url: $("url").value.trim(),
+      model: $("model").value.trim(),
+      requirements: await documentData($("requirements").files[0]),
+      guidelines: await documentData($("guidelines").files[0]),
+      evidence: await Promise.all(Array.from($("evidence").files, documentData)),
+      ids,
+      project: loadedProject,
+      knowledge_ids: Array.from($("knowledge-list").querySelectorAll('input:checked'), (input) => Number(input.value)),
+      local_confirmed: $("local-confirmed").checked
+    };
+    const newReport = await post("/api/review", payload);
+    report = newReport;
+    showResults();
+    $("message").textContent = "Review complete. Verify the results before use.";
+  } catch (error) {
+    $("message").textContent = `Review failed: ${error.message}`;
+  } finally {
+    $("submit").disabled = false;
+  }
+});
+
+$("download-md").addEventListener("click", async () => {
+  try {
+    const data = await post("/api/markdown", report);
+    download("requirements-review.md", data.markdown, "text/markdown;charset=utf-8");
+  } catch (error) {
+    $("message").textContent = `Export failed: ${error.message}`;
+  }
+});
+
+$("download-json").addEventListener("click", () => {
+  download("requirements-review.json", JSON.stringify(report, null, 2) + "\n", "application/json;charset=utf-8");
+});
+
+$("load-json").addEventListener("click", async () => {
+  try {
+    const file = $("import-json").files[0];
+    if (!file || file.size > 1_500_000) throw new Error("Choose a review JSON file under 1.5 MB.");
+    const candidate = JSON.parse(await file.text());
+    await post("/api/markdown", candidate);
+    if (!Array.isArray(candidate.coverage) || !Array.isArray(candidate.findings) || !Array.isArray(candidate.scope)) {
+      throw new Error("Invalid review JSON.");
+    }
+    report = candidate;
+    showResults();
+    $("message").textContent = "Review loaded. Check the findings before use.";
+  } catch (error) {
+    $("message").textContent = `Import failed: ${error.message}`;
+  }
+});

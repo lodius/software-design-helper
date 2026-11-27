@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Requirements review pilot</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <main>
+    <h1>Requirements review pilot</h1>
+    <p>Review identified Markdown table rows against your guidelines using a self-hosted Ollama model. Human review is required.</p>
+    <div class="notice">Files are sent to the configured Ollama server over HTTP. Confirm the model runs locally and the network is trusted. The app cannot verify whether Ollama forwards data elsewhere. Do not select the reference review as input.</div>
+    <form id="review-form">
+      <div class="grid">
+        <label>Ollama URL <input id="url" required value="http://127.0.0.1:11434"></label>
+        <label>Local model <input id="model" required value="qwen3.5:latest"></label>
+      </div>
+      <p><button id="check-ollama" type="button">Check Ollama connection</button></p>
+      <p id="connection-message" role="status" aria-live="polite"></p>
+      <div class="grid">
+        <label>Requirements Markdown <input id="requirements" type="file" accept=".md,.txt,text/plain,text/markdown" required></label>
+        <label>Review guidelines Markdown <input id="guidelines" type="file" accept=".md,.txt,text/plain,text/markdown" required></label>
+        <label>Supporting evidence files (optional; up to 5) <input id="evidence" type="file" multiple accept=".md,.txt,.ts,.tsx,.js,.json,.py,.yaml,.yml,text/*"></label>
+      </div>
+      <p class="hint">Detected rows have IDs beginning FR-, REQ-, SR-, NFR-, or AC- in the first column of a Markdown table. Unnumbered requirements and other formats are not detected.</p>
+      <div id="requirement-selector" hidden>
+        <h3>Requirements to review</h3>
+        <div class="actions"><button id="select-all" type="button">Select all</button><button id="clear-all" type="button">Clear all</button></div>
+        <p id="requirement-count" role="status"></p>
+        <div id="requirement-list" class="selection-list"></div>
+      </div>
+      <p id="requirement-message" role="status" aria-live="polite"></p>
+      <h3>Local project knowledge (optional)</h3>
+      <p class="hint">Stored on this computer. Load a project, add text files, then select versions to search. Matching excerpts may be sent to Ollama. Do not add the reference review or secrets.</p>
+      <div class="grid">
+        <label>Project name <input id="project" placeholder="camera-web"></label>
+        <label>Files to add <input id="knowledge-files" type="file" multiple accept=".md,.txt,.ts,.tsx,.js,.json,.py,.yaml,.yml,text/*"></label>
+      </div>
+      <p class="actions"><button id="load-knowledge" type="button">Load project</button><button id="add-knowledge" type="button">Add files</button></p>
+      <p id="knowledge-message" role="status" aria-live="polite"></p>
+      <div id="knowledge-list" class="selection-list"></div>
+      <label class="check"><input id="local-confirmed" type="checkbox" required> I have verified that the selected model executes locally and that these files may be sent to this server.</label>
+      <button id="submit" type="submit">Run review</button>
+    </form>
+    <p id="message" role="status" aria-live="polite"></p>
+    <section id="results" hidden>
+      <h2>Review results</h2>
+      <p>Check every finding and citation. Status changes remain in this page until you download the report.</p>
+      <p id="summary"></p>
+      <div class="actions">
+        <button id="download-md" type="button">Download Markdown</button>
+        <button id="download-json" type="button">Download review JSON</button>
+      </div>
+      <h3>Coverage</h3>
+      <div id="coverage"></div>
+      <h3>Knowledge retrieval</h3>
+      <div id="retrieval"></div>
+      <h3>Findings</h3>
+      <div id="findings"></div>
+    </section>
+    <section>
+      <h2>Resume a review</h2>
+      <label>Previously downloaded review JSON <input id="import-json" type="file" accept=".json,application/json"></label>
+      <button id="load-json" type="button">Load review</button>
+    </section>
+  </main>
+</body>
+</html>
