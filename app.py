@@ -7,7 +7,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from review_engine import MAX_DOCUMENT, ReviewError, check_ollama, compare_requirements, extract_requirements, get_document, render_markdown, review
-from knowledge import add_documents, list_documents
+from knowledge import add_documents, delete_documents, list_documents
 from review_history import delete_review, list_reviews, load_review, save_review
 
 
@@ -51,7 +51,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         if self.path not in (
             "/api/review", "/api/markdown", "/api/check-ollama", "/api/requirements", "/api/requirements/compare",
-            "/api/knowledge/list", "/api/knowledge/add", "/api/review-history/list",
+            "/api/knowledge/list", "/api/knowledge/add", "/api/knowledge/delete", "/api/review-history/list",
             "/api/review-history/save", "/api/review-history/load", "/api/review-history/delete",
         ):
             self.send_error(404)
@@ -83,6 +83,8 @@ class Handler(BaseHTTPRequestHandler):
                 result = {"documents": list_documents(payload.get("project"))}
             elif self.path == "/api/knowledge/add":
                 result = {"documents": add_documents(payload.get("project"), payload.get("documents"))}
+            elif self.path == "/api/knowledge/delete":
+                result = {"documents": delete_documents(payload.get("project"), payload.get("ids"))}
             elif self.path == "/api/review-history/list":
                 if not isinstance(payload, dict):
                     raise ReviewError("Request must be a JSON object.")

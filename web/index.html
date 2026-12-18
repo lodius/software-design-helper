@@ -41,6 +41,7 @@
         <label>Files to add <input id="knowledge-files" type="file" multiple accept=".md,.txt,.ts,.tsx,.js,.json,.py,.yaml,.yml,text/*"></label>
       </div>
       <p class="actions"><button id="load-knowledge" type="button">Load project</button><button id="add-knowledge" type="button">Add files</button></p>
+      <p class="actions"><button id="select-current-knowledge" type="button">Tick current versions</button><button id="delete-knowledge" type="button">Delete ticked versions</button><button id="prune-knowledge" type="button">Delete all older versions</button></p>
       <p id="knowledge-message" role="status" aria-live="polite"></p>
       <div id="knowledge-list" class="selection-list"></div>
       <label class="check"><input id="set-analysis" type="checkbox"> Also run set-level analysis across the selected rows (duplicates, conflicts, gaps, ambiguous terms, dependencies). One extra model call; requires at least two selected rows.</label>

@@ -227,11 +227,35 @@ function showKnowledge(project, documents) {
     const input = document.createElement("input");
     input.type = "checkbox";
     input.value = doc.id;
-    label.append(input, document.createTextNode(` ${doc.name} — ${doc.sha256.slice(0, 12)} (${doc.created_at} UTC)`));
+    label.append(input, document.createTextNode(` ${doc.name} v${doc.version}${doc.current ? " (current)" : ""} — ${doc.sha256.slice(0, 12)} (${doc.created_at} UTC)`));
+    label.dataset.current = doc.current ? "1" : "";
     $("knowledge-list").append(label);
   }
   $("knowledge-message").textContent = `${documents.length} saved versions. Select up to 20 to search; review which versions you select.`;
 }
+
+async function deleteKnowledge(ids) {
+  if (!ids.length) {
+    $("knowledge-message").textContent = "Nothing to delete.";
+    return;
+  }
+  if (!confirm(`Permanently delete ${ids.length} saved version(s) from this computer? Saved reviews are not affected.`)) return;
+  const generation = ++knowledgeGeneration;
+  try {
+    const data = await post("/api/knowledge/delete", {project: loadedProject, ids});
+    if (generation === knowledgeGeneration) showKnowledge(loadedProject, data.documents);
+  } catch (error) {
+    if (generation === knowledgeGeneration) $("knowledge-message").textContent = `Delete failed: ${error.message}`;
+  }
+}
+
+const knowledgeBoxes = (selector) => Array.from($("knowledge-list").querySelectorAll(selector));
+$("select-current-knowledge").addEventListener("click", () => {
+  knowledgeBoxes("label").forEach((label) => { label.querySelector("input").checked = label.dataset.current === "1"; });
+});
+$("delete-knowledge").addEventListener("click", () => deleteKnowledge(knowledgeBoxes("input:checked").map((input) => Number(input.value))));
+$("prune-knowledge").addEventListener("click", () => deleteKnowledge(
+  knowledgeBoxes("label").filter((label) => label.dataset.current !== "1").map((label) => Number(label.querySelector("input").value))));
 
 $("project").addEventListener("input", () => {
   knowledgeGeneration++;

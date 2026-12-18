@@ -52,8 +52,27 @@ def list_documents(project):
     project = project_name(project)
     with closing(connect()) as db:
         rows = db.execute("""SELECT id,name,sha256,created_at FROM documents
-            WHERE project=? ORDER BY id DESC""", (project,)).fetchall()
-    return [{"id": row[0], "name": row[1], "sha256": row[2], "created_at": row[3]} for row in rows]
+            WHERE project=? ORDER BY id""", (project,)).fetchall()
+    counts, documents = {}, []
+    for doc_id, name, digest, created_at in rows:
+        counts[name] = counts.get(name, 0) + 1
+        documents.append({"id": doc_id, "name": name, "sha256": digest, "created_at": created_at, "version": counts[name]})
+    for doc in documents:
+        doc["current"] = doc["version"] == counts[doc["name"]]
+    return documents[::-1]
+
+
+def delete_documents(project, ids):
+    project = project_name(project)
+    if not isinstance(ids, list) or not 1 <= len(ids) <= 100 or any(type(i) is not int or i <= 0 for i in ids) or len(set(ids)) != len(ids):
+        raise ReviewError("Select between one and 100 distinct knowledge versions to delete.")
+    with closing(connect()) as db, db:
+        found = db.execute("SELECT COUNT(*) FROM documents WHERE project=? AND id IN ({})".format(",".join("?" for _ in ids)),
+                           [project] + ids).fetchone()[0]
+        if found != len(ids):
+            raise ReviewError("A selected knowledge version is missing or belongs to another project.")
+        db.execute("DELETE FROM documents WHERE project=? AND id IN ({})".format(",".join("?" for _ in ids)), [project] + ids)
+    return list_documents(project)
 
 
 def load_documents(project, selected):

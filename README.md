@@ -116,8 +116,12 @@ automatically, and the comparison is not saved with the report.
 Enter a project name, choose up to 20 UTF-8 text files and click **Add files**.
 The files are stored locally as immutable text snapshots identified by a
 SHA-256 hash; adding changed content under the same name creates another
-version. **Load project** lists its saved versions. Select only the versions
-that should be searched for this review; none are selected automatically.
+version. Each file is numbered per name (v1, v2, ...) and the newest is marked
+**(current)**; this is based on the order files were added, so re-adding old
+content that is already stored does not make it current. **Load project** lists
+its saved versions. Select only the versions
+that should be searched for this review; none are selected automatically, but
+**Tick current versions** selects the newest of each file in one click.
 Files are limited to 250,000 characters each. Select at most 20 versions per
 review. Each request is also limited to 1.5 MB total; add larger sets in
 separate batches.
@@ -130,10 +134,12 @@ not proof that evidence does not exist. Source citations are validated against
 lines actually supplied, not whether they support the claim. Manually supplied
 supporting files are still sent in full.
 
-Knowledge snapshots persist until you remove the database file (which removes
-**all** projects, versions, and saved review history); there is not yet a
-per-version delete UI, encryption, access control, or automated secret
-detection. Saved review reports can be deleted individually in the UI.
+Knowledge snapshots persist until you delete them. **Delete ticked versions**
+and **Delete all older versions** (everything not marked current) permanently
+remove snapshots after a confirmation; saved reviews keep their own record of
+hashes and are unaffected. Removing the database file removes **all** projects,
+versions, and saved review history. There is no encryption, access control, or
+automated secret detection. Saved review reports can be deleted individually in the UI.
 Reports may contain sensitive model findings and project details, including
 text quoted by the model, even though full source files are not retained.
 Protect the local machine and its backups, and do not add confidential files
