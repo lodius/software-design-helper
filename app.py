@@ -8,6 +8,7 @@ from pathlib import Path
 
 from review_engine import MAX_DOCUMENT, ReviewError, check_ollama, extract_requirements, get_document, render_markdown, review
 from knowledge import add_documents, list_documents
+from review_history import delete_review, list_reviews, load_review, save_review
 
 
 ROOT = Path(__file__).resolve().parent
@@ -48,7 +49,11 @@ class Handler(BaseHTTPRequestHandler):
         if self.headers.get("Host") not in ("127.0.0.1:8765", "localhost:8765"):
             self.send_error(403)
             return
-        if self.path not in ("/api/review", "/api/markdown", "/api/check-ollama", "/api/requirements", "/api/knowledge/list", "/api/knowledge/add"):
+        if self.path not in (
+            "/api/review", "/api/markdown", "/api/check-ollama", "/api/requirements",
+            "/api/knowledge/list", "/api/knowledge/add", "/api/review-history/list",
+            "/api/review-history/save", "/api/review-history/load", "/api/review-history/delete",
+        ):
             self.send_error(404)
             return
         if not secrets.compare_digest(self.headers.get("X-Review-Token", ""), TOKEN):
@@ -72,6 +77,23 @@ class Handler(BaseHTTPRequestHandler):
                 result = {"documents": list_documents(payload.get("project"))}
             elif self.path == "/api/knowledge/add":
                 result = {"documents": add_documents(payload.get("project"), payload.get("documents"))}
+            elif self.path == "/api/review-history/list":
+                if not isinstance(payload, dict):
+                    raise ReviewError("Request must be a JSON object.")
+                result = {"reviews": list_reviews()}
+            elif self.path == "/api/review-history/save":
+                if not isinstance(payload, dict):
+                    raise ReviewError("Request must be a JSON object.")
+                result = save_review(payload.get("report"))
+            elif self.path == "/api/review-history/load":
+                if not isinstance(payload, dict):
+                    raise ReviewError("Request must be a JSON object.")
+                result = {"report": load_review(payload.get("id"))}
+            elif self.path == "/api/review-history/delete":
+                if not isinstance(payload, dict):
+                    raise ReviewError("Request must be a JSON object.")
+                delete_review(payload.get("id"))
+                result = {"deleted": True}
             else:
                 result = {"markdown": render_markdown(payload)}
             self.json_response(200, result)

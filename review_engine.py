@@ -15,6 +15,7 @@ ID_PATTERN = re.compile(r"^(?:FR|REQ|SR|NFR|AC)-[A-Za-z0-9][A-Za-z0-9_.-]*$", re
 MAX_DOCUMENT = 120_000
 MAX_EVIDENCE = 30_000
 BATCH_SIZE = 1
+REVIEW_ENGINE_VERSION = 1
 CRITERIA = ("Singularity", "Clarity", "Verifiability", "Consistency")
 SCHEMA = {
     "type": "object",
@@ -292,7 +293,7 @@ def review(payload):
         entries = [entry for entry in entries if entry["id"] in wanted]
         if not entries:
             raise ReviewError("Select at least one requirement ID.")
-    check_ollama(base, model)
+    ollama_info = check_ollama(base, model)
     sources = {doc["name"]: len(doc["text"].splitlines()) for doc in documents}
     coverage, findings, retrieval = [], [], []
     for offset in range(0, len(entries), BATCH_SIZE):
@@ -355,8 +356,10 @@ def review(payload):
         finding["id"] = "REV-{:03d}".format(i)
     return {
         "schema_version": 2,
+        "review_engine_version": REVIEW_ENGINE_VERSION,
         "created_at": datetime.now(timezone.utc).isoformat(),
-        "model": model, "ollama_url": base, "options": {"temperature": 0.1, "num_ctx": 16384, "think": False},
+        "model": model, "ollama_url": base, "ollama_version": ollama_info["version"],
+        "options": {"temperature": 0.1, "num_ctx": 16384, "think": False},
         "documents": [{k: d[k] for k in ("name", "sha256")} for d in documents],
         "project": project if knowledge else None,
         "retrieval": retrieval,
@@ -378,7 +381,9 @@ def render_markdown(report):
         "# Requirements review", "",
         "**Decision: Insufficient evidence.** Human review and approval are required.", "",
         "- Created: " + md(report["created_at"]),
+        "- Review engine version: " + md(report.get("review_engine_version", "legacy/unspecified")),
         "- Model: " + md(report["model"]),
+        "- Ollama version: " + md(report.get("ollama_version", "legacy/unspecified")),
         "- Model options: " + md(json.dumps(report["options"], sort_keys=True)),
         "- Scope: {} of {} identified table rows.".format(len(report["scope"]), report["total_identified"]),
         "- Review method: per-requirement batches; not an exhaustive set-level, design, or compliance review.",

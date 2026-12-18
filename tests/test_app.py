@@ -1,8 +1,10 @@
 import http.client
 import json
 import threading
+import tempfile
 import unittest
 from http.server import ThreadingHTTPServer
+from pathlib import Path
 from unittest.mock import patch
 
 from app import Handler, TOKEN
@@ -53,6 +55,36 @@ class ConnectionEndpointTests(unittest.TestCase):
         self.assertEqual(200, status)
         self.assertEqual(["FR-A01", "FR-A02"], [row["id"] for row in result["requirements"]])
         self.assertEqual(400, self.post({"name": "empty.md", "text": "No rows"}, path="/api/requirements")[0])
+
+    def test_saved_review_endpoints(self):
+        report = {
+            "schema_version": 2,
+            "created_at": "2026-12-18T00:00:00+00:00",
+            "model": "local-test-model",
+            "options": {},
+            "documents": [{"name": "requirements.md", "sha256": "abc123"}],
+            "scope": [{"id": "FR-A01", "line": 2}],
+            "total_identified": 1,
+            "unreviewed_ids": [],
+            "coverage": [{
+                "requirement_id": "FR-A01", "criterion": "Clarity",
+                "result": "Unknown", "reason": "Needs review.",
+            }],
+            "findings": [],
+        }
+        with tempfile.TemporaryDirectory() as directory, patch(
+            "knowledge.DATABASE", Path(directory) / "local" / "reviews.sqlite3"
+        ):
+            status, saved = self.post({"report": report}, path="/api/review-history/save")
+            self.assertEqual(200, status)
+            status, loaded = self.post({"id": saved["id"]}, path="/api/review-history/load")
+            self.assertEqual((200, report), (status, loaded["report"]))
+            status, listing = self.post({}, path="/api/review-history/list")
+            self.assertEqual(200, status)
+            self.assertEqual(saved["id"], listing["reviews"][0]["id"])
+            status, deleted = self.post({"id": saved["id"]}, path="/api/review-history/delete")
+            self.assertEqual((200, {"deleted": True}), (status, deleted))
+            self.assertEqual(400, self.post({"id": saved["id"]}, path="/api/review-history/load")[0])
 
 
 if __name__ == "__main__":

@@ -57,10 +57,14 @@ class ReviewEngineTests(unittest.TestCase):
         replies = [{"version": "test"}, {}, {"message": {"content": json.dumps(self.response)}}]
         with patch("review_engine.ollama_request", side_effect=replies) as request:
             result = review(self.payload)
+        self.assertEqual("test", result["ollama_version"])
+        self.assertEqual(1, result["review_engine_version"])
         self.assertEqual(3, request.call_count)
         self.assertEqual(["FR-A01"], [item["id"] for item in result["scope"]])
         self.assertEqual("open", result["findings"][0]["status"])
         markdown = render_markdown(result)
+        self.assertIn("Review engine version: 1", markdown)
+        self.assertIn("Ollama version: test", markdown)
         self.assertIn("1 of 2 identified", markdown)
         self.assertIn("Unreviewed identified IDs: FR-A02", markdown)
         self.assertIn("requirements.md:4-4", markdown)

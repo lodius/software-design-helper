@@ -47,9 +47,10 @@
     <p id="message" role="status" aria-live="polite"></p>
     <section id="results" hidden>
       <h2>Review results</h2>
-      <p>Check every finding and citation. Status changes remain in this page until you download the report.</p>
+      <p>Check every finding and citation. Status changes remain in this page until you download the report or save it locally.</p>
       <p id="summary"></p>
       <div class="actions">
+        <button id="save-review" type="button">Save review locally</button>
         <button id="download-md" type="button">Download Markdown</button>
         <button id="download-json" type="button">Download review JSON</button>
       </div>
@@ -59,6 +60,13 @@
       <div id="retrieval"></div>
       <h3>Findings</h3>
       <div id="findings"></div>
+    </section>
+    <section>
+      <h2>Saved reviews on this computer</h2>
+      <p>Saved reports include findings and dispositions, input filenames and hashes, and model settings. Source file contents are not saved here.</p>
+      <button id="load-review-history" type="button">Refresh saved reviews</button>
+      <p id="review-history-message" role="status" aria-live="polite"></p>
+      <div id="review-history-list" class="selection-list"></div>
     </section>
     <section>
       <h2>Resume a review</h2>

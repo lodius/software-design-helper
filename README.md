@@ -15,11 +15,12 @@ python3 app.py
 
 Open [http://127.0.0.1:8765/](http://127.0.0.1:8765/) on the same machine.
 Stop the server with Ctrl+C. The app binds to loopback only. Review inputs and
-reports are not saved automatically; however, files explicitly added to a
-project knowledge base are stored in `data/knowledge.sqlite3` on this machine.
-Download the Markdown and JSON before closing or refreshing the page; changes
-to finding dispositions are included in both downloads. Load a previously
-downloaded JSON file to resume reviewing and update dispositions.
+reports are not saved automatically. Use **Save review locally** to explicitly
+store a report and its provenance; source file contents are not saved with it.
+Saved reports and files explicitly added to a project knowledge base are stored
+in `data/knowledge.sqlite3` on this machine. Review history can be loaded or
+deleted from the page. Download the Markdown and JSON to retain a portable copy.
+Changes to finding dispositions are included when downloading or saving.
 
 The default endpoint targets Ollama on the same machine; enter your Ollama
 server's private address in the form if it runs elsewhere. The model is also
@@ -99,10 +100,14 @@ lines actually supplied, not whether they support the claim. Manually supplied
 supporting files are still sent in full.
 
 Knowledge snapshots persist until you remove the database file (which removes
-**all** projects and versions); there is not yet a per-version delete UI,
-encryption, access control, or automated secret detection. Protect the local
-machine and its backups, and do not add confidential files without the
-necessary authorization. Do not include credentials or the reference review.
+**all** projects, versions, and saved review history); there is not yet a
+per-version delete UI, encryption, access control, or automated secret
+detection. Saved review reports can be deleted individually in the UI.
+Reports may contain sensitive model findings and project details, including
+text quoted by the model, even though full source files are not retained.
+Protect the local machine and its backups, and do not add confidential files
+without the necessary authorization. Do not include credentials or the
+reference review.
 
 ## Troubleshooting Ollama timeouts
 
@@ -143,9 +148,12 @@ server.
 - Findings have provisional severity, confidence, recommendation, citations,
   and human-selected disposition. Citation source names and line ranges are
   checked, **not** whether a citation actually supports the finding.
-- The report identifies the input text by SHA-256, model, date and selected
-  IDs. It is not proof of an approved baseline, deployed behavior, model
-  reproducibility, or standard compliance.
+- The report identifies input text by SHA-256, model and Ollama versions,
+  engine version, date, settings and selected IDs. Hashes do not retain the
+  source or make a mutable model tag reproducible. It is not proof of an
+  approved baseline, deployed behavior, or standard compliance.
+- Increment `REVIEW_ENGINE_VERSION` when changing the review prompt or
+  pipeline so reports can distinguish materially different review behavior.
 - No complete set-level or cross-batch analysis, design review, acceptance gate,
   automatic fix, approved requirement change, automatic repository indexing, or
   test execution is performed. Unnumbered requirements are not automatically
@@ -155,7 +163,61 @@ server.
   instructions embedded in untrusted content imperfectly. The app has no
   filesystem or command-execution tools available to the model.
 - Findings and dispositions are kept only in the open browser page until
-  exported. Review JSON can be reloaded, but separate reviews cannot be merged.
+  exported or explicitly saved locally. Saved history stores report JSON and
+  provenance, not source text; hashes identify inputs but do not allow them to
+  be reconstructed. Review JSON can be reloaded, but separate reviews cannot be
+  merged.
+
+## Evaluating review quality
+
+The evaluation harness scores a report against human-adjudicated labels. It
+does not call a model or provide ground truth; create labels from reviewer
+consensus for each report being evaluated. Do not treat illustrative labels as
+an evaluation dataset.
+
+Save a review JSON and print its fingerprint, which binds your labels to that
+exact report (dispositions are ignored; any other change alters it):
+
+```sh
+python3 evaluate.py --report review.json --fingerprint
+```
+
+Put the printed value in the labels file as `report_fingerprint`, then run:
+
+```sh
+python3 evaluate.py --report review.json --labels labels.json
+```
+
+Scoring fails if the labels were created for a different report, because
+finding IDs such as `REV-001` repeat across runs. The labels file uses schema
+version 1. Expected findings need stable IDs;
+reviewers map each generated finding to one expected finding, mark it as a
+false positive, or mark an expected finding as missed. Mapping is one-to-one
+and every expected and generated finding must be adjudicated. Coverage scoring
+is optional; include expected results to calculate exact-match accuracy:
+
+```json
+{
+  "schema_version": 1,
+  "report_fingerprint": "<output of --fingerprint>",
+  "expected_findings": [
+    {"id": "F-1", "requirement_id": "FR-A01", "criterion": "Clarity"}
+  ],
+  "expected_coverage": [
+    {"requirement_id": "FR-A01", "criterion": "Clarity", "result": "Fail"}
+  ],
+  "matched": [
+    {"finding_id": "REV-001", "expected_id": "F-1"}
+  ],
+  "false_positive_finding_ids": [],
+  "missed_expected_ids": []
+}
+```
+
+This example only documents the format; it is not a reviewed test case. The
+tool prints precision, recall, F1, and (when coverage labels are provided)
+coverage accuracy. These metrics reflect the supplied human labels and do not
+establish general model quality.
 
 Run automated tests with:
 

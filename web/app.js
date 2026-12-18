@@ -60,6 +60,7 @@ function download(name, text, type) {
 
 function showResults() {
   $("results").hidden = false;
+  $("save-review").disabled = false;
   $("summary").textContent = `${report.scope.length} of ${report.total_identified} identified rows reviewed; ${report.findings.length} findings.`;
   $("coverage").replaceChildren();
   for (const item of report.coverage) {
@@ -258,6 +259,75 @@ $("download-md").addEventListener("click", async () => {
 $("download-json").addEventListener("click", () => {
   download("requirements-review.json", JSON.stringify(report, null, 2) + "\n", "application/json;charset=utf-8");
 });
+
+$("save-review").addEventListener("click", async () => {
+  $("save-review").disabled = true;
+  $("review-history-message").textContent = "Saving review locally...";
+  try {
+    const result = await post("/api/review-history/save", {report});
+    await refreshReviewHistory();
+    $("review-history-message").textContent = `Review ${result.id} saved on this computer.`;
+  } catch (error) {
+    $("review-history-message").textContent = `Could not save review: ${error.message}`;
+  } finally {
+    $("save-review").disabled = false;
+  }
+});
+
+async function refreshReviewHistory() {
+  $("review-history-message").textContent = "Loading saved reviews...";
+  try {
+    const data = await post("/api/review-history/list", {});
+    const list = $("review-history-list");
+    list.replaceChildren();
+    if (!data.reviews.length) {
+      $("review-history-message").textContent = "No saved reviews.";
+      return;
+    }
+    for (const saved of data.reviews) {
+      const row = document.createElement("div");
+      const summary = document.createElement("span");
+      summary.textContent = `#${saved.id} — ${saved.saved_at} UTC — ${saved.model} — ${saved.scope_count} of ${saved.total_identified} requirements`;
+      const load = document.createElement("button");
+      load.type = "button";
+      load.textContent = "Load";
+      load.addEventListener("click", async () => {
+        load.disabled = true;
+        try {
+          const result = await post("/api/review-history/load", {id: saved.id});
+          report = result.report;
+          showResults();
+          $("message").textContent = "Saved review loaded. Check the findings before use.";
+        } catch (error) {
+          $("review-history-message").textContent = `Could not load review: ${error.message}`;
+        } finally {
+          load.disabled = false;
+        }
+      });
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.textContent = "Delete";
+      remove.addEventListener("click", async () => {
+        if (!window.confirm(`Delete saved review #${saved.id}? This cannot be undone.`)) return;
+        remove.disabled = true;
+        try {
+          await post("/api/review-history/delete", {id: saved.id});
+          await refreshReviewHistory();
+        } catch (error) {
+          $("review-history-message").textContent = `Could not delete review: ${error.message}`;
+          remove.disabled = false;
+        }
+      });
+      row.append(summary, document.createTextNode(" "), load, document.createTextNode(" "), remove);
+      list.append(row);
+    }
+    $("review-history-message").textContent = `${data.reviews.length} saved review${data.reviews.length === 1 ? "" : "s"}.`;
+  } catch (error) {
+    $("review-history-message").textContent = `Could not load saved reviews: ${error.message}`;
+  }
+}
+
+$("load-review-history").addEventListener("click", refreshReviewHistory);
 
 $("load-json").addEventListener("click", async () => {
   try {
