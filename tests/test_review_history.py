@@ -48,6 +48,19 @@ class ReviewHistoryTests(unittest.TestCase):
             save_review({"schema_version": 99})
         self.assertEqual([], list_reviews())
 
+    def test_set_level_findings_are_validated_and_round_trip(self):
+        self.report["set_analysis"] = True
+        self.report["set_findings"] = [{
+            "id": "SET-001", "category": "Gap", "requirement_ids": ["FR-A01"], "severity": "Low",
+            "confidence": "Low", "issue": "i", "consequence": "c", "recommendation": "r", "status": "open",
+            "evidence": [{"source": "requirements.md", "line_start": 2, "line_end": 2}],
+        }]
+        saved = save_review(self.report)
+        self.assertEqual(self.report, load_review(saved["id"]))
+        self.report["set_findings"][0]["status"] = "bogus"
+        with self.assertRaisesRegex(ReviewError, "invalid set-level finding"):
+            save_review(self.report)
+
 
 if __name__ == "__main__":
     unittest.main()

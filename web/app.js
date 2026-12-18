@@ -83,36 +83,50 @@ function showResults() {
   $("findings").replaceChildren();
   if (!report.findings.length) $("findings").textContent = "No findings generated; this does not establish that no issues exist.";
   for (const finding of report.findings) {
-    const card = document.createElement("article");
-    const title = document.createElement("h4");
-    title.textContent = `${finding.id} — ${finding.requirement_id} (${finding.severity}, ${finding.confidence} confidence)`;
-    card.append(title);
-    for (const [label, value] of [
-      ["Criterion", finding.criterion], ["Issue", finding.issue],
-      ["Consequence", finding.consequence], ["Recommendation", finding.recommendation],
-      ["Evidence", finding.evidence.map((e) => `${e.source}:${e.line_start}-${e.line_end}`).join("; ")]
-    ]) {
-      const p = document.createElement("p");
-      const strong = document.createElement("strong");
-      strong.textContent = `${label}: `;
-      p.append(strong, document.createTextNode(value));
-      card.append(p);
-    }
-    const label = document.createElement("label");
-    label.textContent = "Disposition ";
-    const select = document.createElement("select");
-    for (const status of ["open", "accepted", "resolved", "rejected", "deferred"]) {
-      const option = document.createElement("option");
-      option.value = status;
-      option.textContent = status;
-      option.selected = finding.status === status;
-      select.append(option);
-    }
-    select.addEventListener("change", () => { finding.status = select.value; });
-    label.append(select);
-    card.append(label);
-    $("findings").append(card);
+    $("findings").append(findingCard(finding,
+      `${finding.id} — ${finding.requirement_id} (${finding.severity}, ${finding.confidence} confidence)`,
+      [["Criterion", finding.criterion]]));
   }
+  $("set-findings").replaceChildren();
+  const setFindings = report.set_findings || [];
+  if (!report.set_analysis) $("set-findings").textContent = "Set-level analysis was not run for this review.";
+  else if (!setFindings.length) $("set-findings").textContent = "No set-level findings generated; this does not establish that no relationship issues exist.";
+  for (const finding of setFindings) {
+    $("set-findings").append(findingCard(finding,
+      `${finding.id} — ${finding.category}: ${finding.requirement_ids.join(", ")} (${finding.severity}, ${finding.confidence} confidence)`, []));
+  }
+}
+
+function findingCard(finding, titleText, extraFields) {
+  const card = document.createElement("article");
+  const title = document.createElement("h4");
+  title.textContent = titleText;
+  card.append(title);
+  for (const [label, value] of [
+    ...extraFields, ["Issue", finding.issue],
+    ["Consequence", finding.consequence], ["Recommendation", finding.recommendation],
+    ["Evidence", finding.evidence.map((e) => `${e.source}:${e.line_start}-${e.line_end}`).join("; ")]
+  ]) {
+    const p = document.createElement("p");
+    const strong = document.createElement("strong");
+    strong.textContent = `${label}: `;
+    p.append(strong, document.createTextNode(value));
+    card.append(p);
+  }
+  const label = document.createElement("label");
+  label.textContent = "Disposition ";
+  const select = document.createElement("select");
+  for (const status of ["open", "accepted", "resolved", "rejected", "deferred"]) {
+    const option = document.createElement("option");
+    option.value = status;
+    option.textContent = status;
+    option.selected = finding.status === status;
+    select.append(option);
+  }
+  select.addEventListener("change", () => { finding.status = select.value; });
+  label.append(select);
+  card.append(label);
+  return card;
 }
 
 function updateRequirementCount() {
@@ -286,7 +300,8 @@ $("review-form").addEventListener("submit", async (event) => {
       ids,
       project: loadedProject,
       knowledge_ids: Array.from($("knowledge-list").querySelectorAll('input:checked'), (input) => Number(input.value)),
-      local_confirmed: $("local-confirmed").checked
+      local_confirmed: $("local-confirmed").checked,
+      set_analysis: $("set-analysis").checked
     };
     const newReport = await post("/api/review", payload);
     report = newReport;

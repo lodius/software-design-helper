@@ -67,12 +67,12 @@ class ReviewEngineTests(unittest.TestCase):
         with patch("review_engine.ollama_request", side_effect=replies) as request:
             result = review(self.payload)
         self.assertEqual("test", result["ollama_version"])
-        self.assertEqual(1, result["review_engine_version"])
+        self.assertEqual(2, result["review_engine_version"])
         self.assertEqual(3, request.call_count)
         self.assertEqual(["FR-A01"], [item["id"] for item in result["scope"]])
         self.assertEqual("open", result["findings"][0]["status"])
         markdown = render_markdown(result)
-        self.assertIn("Review engine version: 1", markdown)
+        self.assertIn("Review engine version: 2", markdown)
         self.assertIn("Ollama version: test", markdown)
         self.assertIn("1 of 2 identified", markdown)
         self.assertIn("Unreviewed identified IDs: FR-A02", markdown)
@@ -83,6 +83,61 @@ class ReviewEngineTests(unittest.TestCase):
         result["schema_version"] = 1
         result["coverage"] = [{"requirement_id": "FR-A01", "result": "Unknown", "reason": "Legacy result"}]
         self.assertIn("Overall (legacy)", render_markdown(result))
+
+    def set_payload(self):
+        self.payload["ids"] = ["FR-A01", "FR-A02"]
+        self.payload["set_analysis"] = True
+
+    def set_response(self, **changes):
+        finding = {
+            "category": "Conflict", "requirement_ids": ["FR-A01", "FR-A02"], "severity": "High",
+            "confidence": "Medium", "issue": "Input handling and error definition disagree.",
+            "consequence": "Implementers may build incompatible behavior.",
+            "recommendation": "Reconcile the rows.",
+            "evidence": [{"source": "requirements.md", "line_start": 4, "line_end": 5}],
+        }
+        finding.update(changes)
+        return {"message": {"content": json.dumps({"findings": [finding]})}}
+
+    def per_row(self, requirement_id):
+        response = json.loads(json.dumps(self.response))
+        response["coverage"] = [dict(item, requirement_id=requirement_id) for item in response["coverage"]]
+        response["findings"][0].update(requirement_id=requirement_id, evidence=[
+            {"source": "requirements.md", "line_start": 4 if requirement_id == "FR-A01" else 5,
+             "line_end": 4 if requirement_id == "FR-A01" else 5}])
+        return {"message": {"content": json.dumps(response)}}
+
+    def test_set_analysis_adds_validated_findings_and_markdown(self):
+        self.set_payload()
+        replies = [{"version": "test"}, {}, self.per_row("FR-A01"), self.per_row("FR-A02"), self.set_response()]
+        with patch("review_engine.ollama_request", side_effect=replies):
+            result = review(self.payload)
+        self.assertTrue(result["set_analysis"])
+        self.assertEqual(["SET-001"], [item["id"] for item in result["set_findings"]])
+        self.assertEqual("open", result["set_findings"][0]["status"])
+        markdown = render_markdown(result)
+        self.assertIn("SET-001 — FR-A01, FR-A02", markdown)
+        self.assertIn("**Category:** Conflict", markdown)
+        self.assertIn("Set-level analysis was not run", render_markdown(dict(result, set_analysis=False, set_findings=[])))
+
+    def test_set_analysis_rejects_bad_findings_with_retry_then_fails(self):
+        self.set_payload()
+        bad = [self.set_response(requirement_ids=["FR-A01"]),
+               self.set_response(requirement_ids=["FR-A01", "FR-X"]),
+               self.set_response(evidence=[{"source": "requirements.md", "line_start": 1, "line_end": 1}])]
+        replies = [{"version": "test"}, {}, self.per_row("FR-A01"), self.per_row("FR-A02")] + bad
+        with patch("review_engine.ollama_request", side_effect=replies) as request:
+            with self.assertRaisesRegex(ReviewError, "Set-level analysis output failed validation after 3 attempts"):
+                review(self.payload)
+        self.assertIn("outside the selection", request.call_args.args[2]["messages"][1]["content"])
+        self.assertEqual(7, request.call_count)
+
+    def test_set_analysis_needs_two_rows_and_runs_no_model_call_first(self):
+        self.payload["set_analysis"] = True
+        with patch("review_engine.ollama_request") as request:
+            with self.assertRaisesRegex(ReviewError, "at least two"):
+                review(self.payload)
+        request.assert_not_called()
 
     def test_empty_selection_fails(self):
         self.payload["ids"] = []

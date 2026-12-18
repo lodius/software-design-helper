@@ -66,6 +66,21 @@ def validate_report(report):
             ):
                 raise ReviewError("Review JSON contains an invalid evidence citation.")
     render_markdown(report)
+    set_findings = report.get("set_findings", [])
+    if not isinstance(set_findings, list) or not isinstance(report.get("set_analysis", False), bool):
+        raise ReviewError("Review JSON contains invalid set-level analysis data.")
+    for item in set_findings:
+        if not isinstance(item, dict) or not all(
+            isinstance(item.get(key), str)
+            for key in ("id", "category", "severity", "confidence", "issue", "consequence", "recommendation", "status")
+        ) or item["status"] not in DISPOSITIONS or not isinstance(item.get("requirement_ids"), list) or not all(
+            isinstance(ref, str) for ref in item["requirement_ids"]
+        ) or not isinstance(item.get("evidence"), list) or not all(
+            isinstance(e, dict) and isinstance(e.get("source"), str)
+            and type(e.get("line_start")) is int and type(e.get("line_end")) is int
+            for e in item["evidence"]
+        ):
+            raise ReviewError("Review JSON contains an invalid set-level finding.")
     encoded = json.dumps(report, ensure_ascii=False, separators=(",", ":"))
     if len(encoded.encode("utf-8")) > MAX_SAVED_REPORT_BYTES:
         raise ReviewError("Review JSON exceeds the 1.4 MB local history limit.")

@@ -15,10 +15,15 @@ def report_fingerprint(report):
     if not isinstance(report, dict) or not isinstance(report.get("findings"), list):
         raise EvaluationError("Report must contain a findings array.")
     content = dict(report)
-    content["findings"] = [
-        {key: value for key, value in finding.items() if key != "status"} if isinstance(finding, dict) else finding
-        for finding in report["findings"]
-    ]
+    for key in ("findings", "set_findings"):
+        items = report.get(key, [])
+        if not isinstance(items, list):
+            raise EvaluationError("Report {} must be an array.".format(key))
+        if key in report:
+            content[key] = [
+                {k: v for k, v in item.items() if k != "status"} if isinstance(item, dict) else item
+                for item in items
+            ]
     canonical = json.dumps(content, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 

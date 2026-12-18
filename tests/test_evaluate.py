@@ -80,10 +80,13 @@ class EvaluationTests(unittest.TestCase):
             score_evaluation(self.report, self.labels)
 
     def test_disposition_edits_do_not_change_fingerprint(self):
+        self.report["set_findings"] = [{"id": "SET-001", "status": "open", "category": "Gap"}]
         before = report_fingerprint(self.report)
-        for finding in self.report["findings"]:
+        for finding in self.report["findings"] + self.report["set_findings"]:
             finding["status"] = "accepted"
         self.assertEqual(before, report_fingerprint(self.report))
+        self.report["set_findings"][0]["category"] = "Conflict"
+        self.assertNotEqual(before, report_fingerprint(self.report))
 
     def test_cli_prints_fingerprint_and_rejects_mismatched_pair(self):
         with tempfile.TemporaryDirectory() as directory:

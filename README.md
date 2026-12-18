@@ -80,6 +80,18 @@ use short, relevant guideline/evidence excerpts and review small
 batches until context handling has been evaluated for your server. Files
 larger than the limits are rejected, not deliberately truncated by the app.
 
+## Set-level analysis
+
+Tick **Also run set-level analysis** to add one model call after the per-row
+reviews. It looks across the selected rows (at least two) for duplicates,
+conflicts, gaps, inconsistently used terms and missing dependencies, and lists
+them separately as `SET-` findings with their own dispositions. They are
+included in the Markdown, JSON and saved reviews, and are not part of the
+per-criterion coverage table. Only the selected rows are sent, so
+relationships with unselected rows, the guidelines or the evidence files are
+not assessed. The prompt is limited to 45,000 UTF-8 bytes; select fewer rows if
+it is exceeded. Treat every set-level finding as a lead for human review.
+
 ## Reviewing a revised requirements file
 
 Optionally choose a **Previous requirements revision**. The app compares
@@ -165,9 +177,12 @@ server.
   approved baseline, deployed behavior, or standard compliance.
 - Increment `REVIEW_ENGINE_VERSION` when changing the review prompt or
   pipeline so reports can distinguish materially different review behavior.
-- No complete set-level or cross-batch analysis, design review, acceptance gate,
+- No complete cross-batch analysis, design review, acceptance gate,
   automatic fix, approved requirement change, automatic repository indexing, or
-  test execution is performed. Unnumbered requirements are not automatically
+  test execution is performed. The optional set-level analysis is a single
+  model pass over the selected rows only; it can miss relationships and report
+  spurious ones, and its citations are checked only against the lines supplied
+  from the requirements file. Unnumbered requirements are not automatically
   inventoried. A `Pass` is model judgment, not approval.
 - Failure in any batch fails the run; no partial report is presented as
   complete. The model may miss issues, cite irrelevant lines, or ignore
