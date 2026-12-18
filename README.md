@@ -80,6 +80,17 @@ use short, relevant guideline/evidence excerpts and review small
 batches until context handling has been evaluated for your server. Files
 larger than the limits are rejected, not deliberately truncated by the app.
 
+## Reviewing a revised requirements file
+
+Optionally choose a **Previous requirements revision**. The app compares
+identified rows by ID (case-insensitive) and whitespace-normalised row text,
+labels each current row as added, changed or unchanged, lists removed IDs, and
+offers **Select added/changed only** to focus a re-review. Only the row itself
+is compared: edits to surrounding text, guidelines, evidence or knowledge files
+are not detected, so unchanged rows can still be affected. Renumbered rows
+appear as one removed and one added. Nothing is reviewed or approved
+automatically, and the comparison is not saved with the report.
+
 ## Local knowledge base
 
 Enter a project name, choose up to 20 UTF-8 text files and click **Add files**.

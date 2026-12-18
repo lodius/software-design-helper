@@ -4,7 +4,7 @@ import unittest
 import urllib.error
 from unittest.mock import patch
 
-from review_engine import CRITERIA, ReviewError, check_ollama, extract_requirements, ollama_request, render_markdown, review, validate_batch, validate_ollama_url
+from review_engine import CRITERIA, ReviewError, check_ollama, compare_requirements, extract_requirements, ollama_request, render_markdown, review, validate_batch, validate_ollama_url
 
 
 class ReviewEngineTests(unittest.TestCase):
@@ -35,6 +35,15 @@ class ReviewEngineTests(unittest.TestCase):
             extract_requirements("| FR-A01 | x |\n| FR-A01 | y |")
         with self.assertRaisesRegex(ReviewError, "No requirement"):
             extract_requirements("# No identifiers")
+
+    def test_compare_revisions_by_id_and_row_text(self):
+        previous = "| FR-A01 | Current | Validates input. |\n| FR-A02 | Open | Define errors. |\n| FR-A03 | Open | Removed later. |\n"
+        current = "# Moved down\n\n| fr-a01 |  Current | Validates   input. |\n| FR-A02 | Open | Define error codes. |\n| FR-A04 | Open | New. |\n"
+        self.assertEqual(
+            {"added": ["FR-A04"], "changed": ["FR-A02"], "unchanged": ["fr-a01"], "removed": ["FR-A03"]},
+            compare_requirements(previous, current))
+        with self.assertRaisesRegex(ReviewError, "Previous revision: No requirement"):
+            compare_requirements("# none", current)
 
     def test_local_addresses_only(self):
         self.assertEqual("http://127.0.0.1:11434", validate_ollama_url(self.payload["ollama_url"]))

@@ -6,7 +6,7 @@ import sqlite3
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-from review_engine import MAX_DOCUMENT, ReviewError, check_ollama, extract_requirements, get_document, render_markdown, review
+from review_engine import MAX_DOCUMENT, ReviewError, check_ollama, compare_requirements, extract_requirements, get_document, render_markdown, review
 from knowledge import add_documents, list_documents
 from review_history import delete_review, list_reviews, load_review, save_review
 
@@ -50,7 +50,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_error(403)
             return
         if self.path not in (
-            "/api/review", "/api/markdown", "/api/check-ollama", "/api/requirements",
+            "/api/review", "/api/markdown", "/api/check-ollama", "/api/requirements", "/api/requirements/compare",
             "/api/knowledge/list", "/api/knowledge/add", "/api/review-history/list",
             "/api/review-history/save", "/api/review-history/load", "/api/review-history/delete",
         ):
@@ -73,6 +73,12 @@ class Handler(BaseHTTPRequestHandler):
             elif self.path == "/api/requirements":
                 document = get_document(payload, "Requirements", MAX_DOCUMENT)
                 result = {"requirements": extract_requirements(document["text"])}
+            elif self.path == "/api/requirements/compare":
+                if not isinstance(payload, dict):
+                    raise ReviewError("Request must be a JSON object.")
+                previous = get_document(payload.get("previous"), "Previous requirements", MAX_DOCUMENT)
+                current = get_document(payload.get("current"), "Requirements", MAX_DOCUMENT)
+                result = compare_requirements(previous["text"], current["text"])
             elif self.path == "/api/knowledge/list":
                 result = {"documents": list_documents(payload.get("project"))}
             elif self.path == "/api/knowledge/add":

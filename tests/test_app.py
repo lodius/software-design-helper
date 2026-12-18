@@ -56,6 +56,14 @@ class ConnectionEndpointTests(unittest.TestCase):
         self.assertEqual(["FR-A01", "FR-A02"], [row["id"] for row in result["requirements"]])
         self.assertEqual(400, self.post({"name": "empty.md", "text": "No rows"}, path="/api/requirements")[0])
 
+    def test_requirements_comparison_endpoint(self):
+        payload = {"previous": {"name": "old.md", "text": "| FR-A01 | a |\n| FR-A02 | b |"},
+                   "current": {"name": "new.md", "text": "| FR-A01 | a |\n| FR-A02 | c |"}}
+        status, result = self.post(payload, path="/api/requirements/compare")
+        self.assertEqual((200, ["FR-A02"], ["FR-A01"]), (status, result["changed"], result["unchanged"]))
+        payload["previous"]["text"] = "No rows"
+        self.assertEqual(400, self.post(payload, path="/api/requirements/compare")[0])
+
     def test_saved_review_endpoints(self):
         report = {
             "schema_version": 2,

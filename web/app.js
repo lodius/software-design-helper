@@ -5,6 +5,7 @@ let report = null;
 let token = "";
 let connectionCheckGeneration = 0;
 let requirementGeneration = 0;
+let revisionGeneration = 0;
 let knowledgeGeneration = 0;
 let loadedProject = "";
 
@@ -120,6 +121,47 @@ function updateRequirementCount() {
   $("requirement-count").textContent = `${selected.length} of ${all.length} requirements selected.`;
 }
 
+let revisionChanges = null;
+
+function applyRevisionChanges() {
+  const summary = $("revision-summary");
+  $("select-changed").hidden = !revisionChanges;
+  if (!revisionChanges) {
+    summary.textContent = "";
+    return;
+  }
+  const status = new Map();
+  for (const key of ["added", "changed", "unchanged"]) {
+    for (const id of revisionChanges[key]) status.set(id.toUpperCase(), key);
+  }
+  $("requirement-list").querySelectorAll("label").forEach((label) => {
+    const input = label.querySelector("input");
+    label.dataset.change = status.get(input.value.toUpperCase()) || "";
+  });
+  const removed = revisionChanges.removed.length ? ` Removed since previous: ${revisionChanges.removed.join(", ")}.` : "";
+  summary.textContent = `Compared with previous revision: ${revisionChanges.added.length} added, ${revisionChanges.changed.length} changed, ${revisionChanges.unchanged.length} unchanged.${removed}`;
+}
+
+async function compareRevisions() {
+  const generation = ++revisionGeneration;
+  revisionChanges = null;
+  applyRevisionChanges();
+  const previous = $("previous-requirements").files[0];
+  const current = $("requirements").files[0];
+  if (!previous || !current) return;
+  $("revision-summary").textContent = "Comparing revisions...";
+  try {
+    const result = await post("/api/requirements/compare", {
+      previous: await documentData(previous), current: await documentData(current)
+    });
+    if (generation !== revisionGeneration) return;
+    revisionChanges = result;
+    applyRevisionChanges();
+  } catch (error) {
+    if (generation === revisionGeneration) $("revision-summary").textContent = `Comparison failed: ${error.message}`;
+  }
+}
+
 $("requirements").addEventListener("change", async () => {
   const generation = ++requirementGeneration;
   $("requirement-selector").hidden = true;
@@ -141,9 +183,19 @@ $("requirements").addEventListener("change", async () => {
     updateRequirementCount();
     $("requirement-selector").hidden = false;
     $("requirement-message").textContent = "Check the detected scope before reviewing.";
+    await compareRevisions();
   } catch (error) {
     if (generation === requirementGeneration) $("requirement-message").textContent = `Detection failed: ${error.message}`;
   }
+});
+
+$("previous-requirements").addEventListener("change", compareRevisions);
+
+$("select-changed").addEventListener("click", () => {
+  $("requirement-list").querySelectorAll("label").forEach((label) => {
+    label.querySelector("input").checked = label.dataset.change === "added" || label.dataset.change === "changed";
+  });
+  updateRequirementCount();
 });
 
 for (const [button, checked] of [["select-all", true], ["clear-all", false]]) {

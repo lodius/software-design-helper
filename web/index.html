@@ -21,14 +21,16 @@
       <p id="connection-message" role="status" aria-live="polite"></p>
       <div class="grid">
         <label>Requirements Markdown <input id="requirements" type="file" accept=".md,.txt,text/plain,text/markdown" required></label>
+        <label>Previous requirements revision (optional) <input id="previous-requirements" type="file" accept=".md,.txt,text/plain,text/markdown"></label>
         <label>Review guidelines Markdown <input id="guidelines" type="file" accept=".md,.txt,text/plain,text/markdown" required></label>
         <label>Supporting evidence files (optional; up to 5) <input id="evidence" type="file" multiple accept=".md,.txt,.ts,.tsx,.js,.json,.py,.yaml,.yml,text/*"></label>
       </div>
-      <p class="hint">Detected rows have IDs beginning FR-, REQ-, SR-, NFR-, or AC- in the first column of a Markdown table. Unnumbered requirements and other formats are not detected.</p>
+      <p class="hint">Detected rows have IDs beginning FR-, REQ-, SR-, NFR-, or AC- in the first column of a Markdown table. Unnumbered requirements and other formats are not detected. If you add a previous revision, rows are compared by ID and row text only; changes elsewhere in the document are not detected.</p>
       <div id="requirement-selector" hidden>
         <h3>Requirements to review</h3>
-        <div class="actions"><button id="select-all" type="button">Select all</button><button id="clear-all" type="button">Clear all</button></div>
+        <div class="actions"><button id="select-all" type="button">Select all</button><button id="clear-all" type="button">Clear all</button><button id="select-changed" type="button" hidden>Select added/changed only</button></div>
         <p id="requirement-count" role="status"></p>
+        <p id="revision-summary" role="status"></p>
         <div id="requirement-list" class="selection-list"></div>
       </div>
       <p id="requirement-message" role="status" aria-live="polite"></p>

@@ -18,4 +18,6 @@ select { font: inherit; padding: .3rem; }
 .selection-list { max-height: 18rem; overflow: auto; border: 1px solid #d5dbe5; padding: .5rem; }
 .selection-list:empty { display: none; }
 .selection-list label { font-weight: 400; padding: .35rem; overflow-wrap: anywhere; }
+label[data-change="added"]::after { content: " [added]"; color: #0b6b2f; }
+label[data-change="changed"]::after { content: " [changed]"; color: #8a4b00; }
 section { margin-top: 1rem; }

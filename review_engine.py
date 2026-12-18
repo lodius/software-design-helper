@@ -170,6 +170,38 @@ def extract_requirements(text):
     return entries
 
 
+def compare_requirements(previous_text, current_text):
+    """Classify identified rows as added, changed, unchanged or removed between two revisions.
+
+    Rows are matched by ID (case-insensitive) and compared by whitespace-normalised
+    text, so line shifts alone do not count as a change. Only the row itself is
+    compared; edits to surrounding sections or other documents are not detected.
+    """
+    def rows(text):
+        return {entry["id"].upper(): entry for entry in extract_requirements(text)}
+
+    def normalise(entry):
+        cells = [" ".join(cell.split()) for cell in entry["text"].strip().strip("|").split("|")]
+        cells[0] = cells[0].strip("`").upper()
+        return cells
+
+    try:
+        previous = rows(previous_text)
+    except ReviewError as exc:
+        raise ReviewError("Previous revision: {}".format(exc)) from exc
+    current = rows(current_text)
+    result = {"added": [], "changed": [], "unchanged": [], "removed": []}
+    for key, entry in current.items():
+        if key not in previous:
+            result["added"].append(entry["id"])
+        elif normalise(previous[key]) != normalise(entry):
+            result["changed"].append(entry["id"])
+        else:
+            result["unchanged"].append(entry["id"])
+    result["removed"] = [entry["id"] for key, entry in previous.items() if key not in current]
+    return result
+
+
 def numbered(text):
     return "\n".join("{}: {}".format(i, line) for i, line in enumerate(text.splitlines(), 1))
 
