@@ -139,6 +139,21 @@ class ReviewEngineTests(unittest.TestCase):
                 review(self.payload)
         request.assert_not_called()
 
+    def test_dry_run_builds_prompts_without_network_or_confirmation(self):
+        self.set_payload()
+        self.payload["local_confirmed"] = False
+        self.payload["dry_run"] = True
+        with patch("review_engine.ollama_request") as request:
+            result = review(self.payload)
+        request.assert_not_called()
+        self.assertEqual(3, result["model_calls"])
+        self.assertEqual(2, result["prompt_count"])
+        self.assertIn("FR-A01", result["prompts"][0]["prompt"])
+        self.assertIn("Analyse the relationships", result["set_analysis_prompt"])
+        self.payload["dry_run"] = "yes"
+        with self.assertRaisesRegex(ReviewError, "dry_run"):
+            review(self.payload)
+
     def test_empty_selection_fails(self):
         self.payload["ids"] = []
         with self.assertRaisesRegex(ReviewError, "Select at least one"):

@@ -92,6 +92,14 @@ relationships with unselected rows, the guidelines or the evidence files are
 not assessed. The prompt is limited to 45,000 UTF-8 bytes; select fewer rows if
 it is exceeded. Treat every set-level finding as a lead for human review.
 
+## Prompt preview
+
+**Preview prompts** builds the exact prompts for the current selection without
+contacting Ollama and without needing the local-execution confirmation. It
+shows the number of model calls, each prompt's size and sources, and the prompt
+text for the first three requirements plus the set-level prompt. Retries
+(up to two per call) are not included.
+
 ## Reviewing a revised requirements file
 
 Optionally choose a **Previous requirements revision**. The app compares

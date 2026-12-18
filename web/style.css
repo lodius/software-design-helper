@@ -11,6 +11,7 @@ input:not([type="checkbox"]) { display: block; box-sizing: border-box; width: 10
 .check { margin: 1rem 0; font-weight: 400; }
 button { background: #174b9b; color: white; border: 0; border-radius: .3rem; padding: .7rem 1rem; cursor: pointer; font: inherit; }
 button:disabled { opacity: .6; cursor: wait; }
+#preview-output { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 30rem; overflow: auto; font-size: .85rem; }
 .actions { display: flex; gap: .7rem; flex-wrap: wrap; }
 article { border-top: 1px solid #d5dbe5; padding: .5rem 0 1rem; overflow-wrap: anywhere; }
 article p { margin: .5rem 0; }

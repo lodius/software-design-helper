@@ -354,9 +354,7 @@ def validate_set_findings(result, ids, source, supplied):
     return findings
 
 
-def run_set_analysis(base, model, req, entries):
-    """One extra model call over the selected rows; cross-batch relationships are otherwise unassessed."""
-    supplied = {entry["line"] for entry in entries}
+def set_analysis_prompt(req, entries):
     rows = "\n".join("{}: {}".format(entry["line"], entry["text"]) for entry in entries)
     prompt = (
         "Analyse the relationships between these requirement rows as a set. Report only: Duplicate "
@@ -371,6 +369,13 @@ def run_set_analysis(base, model, req, entries):
     ).format(req["name"], rows)
     if len(prompt.encode("utf-8")) > 45_000:
         raise ReviewError("Set-level analysis prompt exceeds 45,000 UTF-8 bytes. Select fewer requirements.")
+    return prompt
+
+
+def run_set_analysis(base, model, req, entries):
+    """One extra model call over the selected rows; cross-batch relationships are otherwise unassessed."""
+    supplied = {entry["line"] for entry in entries}
+    prompt = set_analysis_prompt(req, entries)
     ids = {entry["id"] for entry in entries}
     validation_error = None
     for attempt in range(3):
@@ -397,7 +402,10 @@ def review(payload):
     from knowledge import load_documents, retrieve
     if not isinstance(payload, dict):
         raise ReviewError("Request must be a JSON object.")
-    if payload.get("local_confirmed") is not True:
+    dry_run = payload.get("dry_run", False)
+    if type(dry_run) is not bool:
+        raise ReviewError("dry_run must be true or false.")
+    if not dry_run and payload.get("local_confirmed") is not True:
         raise ReviewError("Confirm that the chosen model executes locally before sending project data.")
     base = validate_ollama_url(payload.get("ollama_url", ""))
     model = payload.get("model")
@@ -439,7 +447,8 @@ def review(payload):
         raise ReviewError("set_analysis must be true or false.")
     if set_analysis and len(entries) < 2:
         raise ReviewError("Set-level analysis needs at least two selected requirements.")
-    ollama_info = check_ollama(base, model)
+    ollama_info = None if dry_run else check_ollama(base, model)
+    previews = []
     sources = {doc["name"]: len(doc["text"].splitlines()) for doc in documents}
     coverage, findings, retrieval = [], [], []
     for offset in range(0, len(entries), BATCH_SIZE):
@@ -473,6 +482,10 @@ def review(payload):
         ).format(", ".join(e["id"] for e in batch), req["name"], batch_text, guide["name"], numbered(guide["text"]), evidence_text or "Not provided")
         if len(prompt.encode("utf-8")) > 45_000:
             raise ReviewError("Review prompt exceeds 45,000 UTF-8 bytes. Choose shorter guideline or evidence excerpts.")
+        if dry_run:
+            previews.append({"requirement_ids": [e["id"] for e in batch], "bytes": len(prompt.encode("utf-8")),
+                             "sources": sorted(supplied), "prompt": prompt if len(previews) < 3 else None})
+            continue
         validation_error = None
         for attempt in range(3):
             correction = ("\n\nYour previous response failed validation: {}. Correct it and return the full response; "
@@ -498,6 +511,11 @@ def review(payload):
                 break
         coverage.extend(batch_coverage)
         findings.extend(batch_findings)
+    if dry_run:
+        set_prompt = set_analysis_prompt(req, entries) if set_analysis else None
+        return {"dry_run": True, "model": model, "ollama_url": base, "model_calls": len(previews) + bool(set_analysis),
+                "prompts": previews, "prompt_count": len(previews),
+                "set_analysis_prompt": set_prompt}
     for i, finding in enumerate(findings, 1):
         finding["id"] = "REV-{:03d}".format(i)
     set_findings = run_set_analysis(base, model, req, entries) if set_analysis else []

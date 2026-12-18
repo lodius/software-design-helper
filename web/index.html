@@ -45,9 +45,14 @@
       <div id="knowledge-list" class="selection-list"></div>
       <label class="check"><input id="set-analysis" type="checkbox"> Also run set-level analysis across the selected rows (duplicates, conflicts, gaps, ambiguous terms, dependencies). One extra model call; requires at least two selected rows.</label>
       <label class="check"><input id="local-confirmed" type="checkbox" required> I have verified that the selected model executes locally and that these files may be sent to this server.</label>
+      <button id="preview" type="button">Preview prompts (nothing is sent)</button>
       <button id="submit" type="submit">Run review</button>
     </form>
     <p id="message" role="status" aria-live="polite"></p>
+    <section id="preview-section" hidden>
+      <h2>Prompt preview</h2>
+      <pre id="preview-output"></pre>
+    </section>
     <section id="results" hidden>
       <h2>Review results</h2>
       <p>Check every finding and citation. Status changes remain in this page until you download the report or save it locally.</p>

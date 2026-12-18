@@ -284,25 +284,51 @@ $("check-ollama").addEventListener("click", async () => {
   }
 });
 
+async function reviewPayload() {
+  const ids = Array.from($("requirement-list").querySelectorAll('input:checked'), (input) => input.value);
+  if (!ids.length) throw new Error("Select at least one detected requirement.");
+  return {
+    ollama_url: $("url").value.trim(),
+    model: $("model").value.trim(),
+    requirements: await documentData($("requirements").files[0]),
+    guidelines: await documentData($("guidelines").files[0]),
+    evidence: await Promise.all(Array.from($("evidence").files, documentData)),
+    ids,
+    project: loadedProject,
+    knowledge_ids: Array.from($("knowledge-list").querySelectorAll('input:checked'), (input) => Number(input.value)),
+    local_confirmed: $("local-confirmed").checked,
+    set_analysis: $("set-analysis").checked
+  };
+}
+
+$("preview").addEventListener("click", async () => {
+  $("preview").disabled = true;
+  $("message").textContent = "Building preview. Nothing is sent to the model.";
+  try {
+    const preview = await post("/api/review", {...await reviewPayload(), dry_run: true});
+    const lines = [`${preview.model_calls} model call(s) to ${preview.ollama_url}. Retries can add up to two more per call.`];
+    preview.prompts.forEach((p, i) => {
+      lines.push(`\n--- ${p.requirement_ids.join(", ")}: ${p.bytes} bytes; sources: ${p.sources.join(", ")}`);
+      if (p.prompt) lines.push(p.prompt);
+      else if (i === 3) lines.push("(prompt text shown for the first three only)");
+    });
+    if (preview.set_analysis_prompt) lines.push("\n--- Set-level analysis\n" + preview.set_analysis_prompt);
+    $("preview-output").textContent = lines.join("\n");
+    $("preview-section").hidden = false;
+    $("message").textContent = "Preview ready. Nothing has been sent.";
+  } catch (error) {
+    $("message").textContent = `Preview failed: ${error.message}`;
+  } finally {
+    $("preview").disabled = false;
+  }
+});
+
 $("review-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   $("submit").disabled = true;
   $("message").textContent = "Review running. Each batch can take several minutes; keep this page open.";
   try {
-    const ids = Array.from($("requirement-list").querySelectorAll('input:checked'), (input) => input.value);
-    if (!ids.length) throw new Error("Select at least one detected requirement.");
-    const payload = {
-      ollama_url: $("url").value.trim(),
-      model: $("model").value.trim(),
-      requirements: await documentData($("requirements").files[0]),
-      guidelines: await documentData($("guidelines").files[0]),
-      evidence: await Promise.all(Array.from($("evidence").files, documentData)),
-      ids,
-      project: loadedProject,
-      knowledge_ids: Array.from($("knowledge-list").querySelectorAll('input:checked'), (input) => Number(input.value)),
-      local_confirmed: $("local-confirmed").checked,
-      set_analysis: $("set-analysis").checked
-    };
+    const payload = await reviewPayload();
     const newReport = await post("/api/review", payload);
     report = newReport;
     showResults();
